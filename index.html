@@ -134,6 +134,13 @@
     .sa-table tr:nth-child(even) td:not(.zone-lbl) { background: #18202e; }
     .sa-table td.lim { color: #5ddbb8; font-weight: 600; }
     .sa-table td.freq { color: #a8bfe0; }
+    .sa-table td.rule { color: #c8d6ee; font-family: Arial, Helvetica, sans-serif; font-size: 12px; text-align: left; }
+
+    /* Applicability table (Table 1 to § 90.210) */
+    .app-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+    .app-table th, .app-table td { border: 1px solid var(--border); padding: 4px 6px; text-align: left; }
+    .app-table th { background: #f1f5f9; }
+    .app-table tr.hit td { background: #ecfdf5; font-weight: 700; }
 
     /* SA notes */
     pre {
@@ -152,6 +159,7 @@
     .note { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
     .warn { font-size: 12px; color: var(--warn); margin-top: 6px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 7px 10px; display: none; }
     .warn.visible { display: block; }
+    abbr { text-decoration: underline dotted; cursor: help; }
 
     @media (max-width: 780px) {
       .grid { grid-template-columns: 1fr; }
@@ -169,10 +177,11 @@
     <p>
       Computes and plots emission masks per
       <a href="https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-90/subpart-I/section-90.210"
-         target="_blank" rel="noopener">47 CFR § 90.210</a>.
-      Supports all seven masks defined in § 90.210: A, B, C, D, F, I, J.
-      Mask D transition uses <strong>7.27·(f<sub>d</sub>−2.88) dB</strong>; Masks F/J use logarithmic formulas;
-      Masks A/B/I use fixed-offset step functions.
+         target="_blank" rel="noopener">47 <abbr title="Code of Federal Regulations">CFR</abbr> § 90.210</a>
+      (<abbr title="Electronic Code of Federal Regulations">eCFR</abbr> text as of 16 Dec 2026).
+      Supports every mask in § 90.210: A, B, C, D, E, F, G, H, I, J, K (all three schedules), L and M.
+      Attenuation is in <abbr title="decibels relative to the carrier (reference) power">dBc</abbr>;
+      P is the transmitter power in watts.
     </p>
   </div>
 
@@ -183,27 +192,35 @@
     <div class="card inputs-card">
       <h2>Inputs</h2>
 
-      <label for="pdbm">Transmitter power (dBm)</label>
+      <label for="pdbm">Transmitter power (<abbr title="decibels relative to 1 milliwatt">dBm</abbr>)</label>
       <input id="pdbm" type="number" value="30" step="0.1" min="-30" max="60" />
 
       <label for="center">Center frequency (MHz)</label>
       <input id="center" type="number" value="450" step="0.1" min="1" max="6000" />
 
-      <label for="bw">Channel bandwidth (kHz)</label>
-      <input id="bw" type="number" value="12.5" step="0.1" min="1" max="500" />
+      <label for="bw">Authorized / channel bandwidth (kHz)</label>
+      <input id="bw" type="number" value="12.5" step="0.1" min="1" max="50000" />
 
       <label for="mask">Mask type</label>
       <select id="mask">
-        <option value="D" selected>Mask D — 12.5 kHz channel (7.27·(f_d−2.88) formula)</option>
-        <option value="A">Mask A — J3E / SSB emission</option>
-        <option value="B">Mask B — DSB with audio low-pass filter</option>
-        <option value="C">Mask C — FM without audio low-pass filter</option>
-        <option value="F">Mask F — 220–222 MHz band (30+20·(f_d−2) formula)</option>
-        <option value="I">Mask I — with audio low-pass filter (fixed offsets)</option>
-        <option value="J">Mask J — without audio low-pass filter (log formulas)</option>
+        <option value="A">Mask A — J3E single sideband (SSB)</option>
+        <option value="B">Mask B — with audio low-pass filter</option>
+        <option value="C">Mask C — without audio low-pass filter</option>
+        <option value="D" selected>Mask D — 12.5 kHz channel equipment</option>
+        <option value="E">Mask E — 6.25 kHz or less channel equipment</option>
+        <option value="F">Mask F — 220–222 MHz band</option>
+        <option value="G">Mask G — without audio LPF (450 paging, 809–824/854–869, 929–930)</option>
+        <option value="H">Mask H — 806–809/851–854 MHz, digital or no audio LPF</option>
+        <option value="I">Mask I — 896–901/935–940 MHz, with audio LPF</option>
+        <option value="J">Mask J — 896–901/935–940 MHz, without audio LPF</option>
+        <option value="K1">Mask K(1) — 902–928 MHz wideband multilateration (&gt; 50 kHz)</option>
+        <option value="K2">Mask K(2) — 927.25–928 MHz narrowband forward link</option>
+        <option value="K3">Mask K(3) — 902–928 MHz other subpart M transmitters</option>
+        <option value="L">Mask L — 4940–4990 MHz, low power (≤ 20 dBm)</option>
+        <option value="M">Mask M — 4940–4990 MHz, high power (&gt; 20 dBm)</option>
       </select>
 
-      <div id="bwWarn" class="warn" id="bwWarn"></div>
+      <div id="bwWarn" class="warn"></div>
 
       <div class="row">
         <button onclick="updateAll()">Calculate</button>
@@ -226,12 +243,20 @@
         </div>
       </div>
 
-      <h3>Regulatory source</h3>
+      <h3>Rule for this mask</h3>
+      <div class="note" id="ruleText"></div>
+
+      <h3>Which mask applies (Table 1 to § 90.210)</h3>
+      <table class="app-table">
+        <thead><tr><th>Band (MHz)</th><th>With audio <abbr title="low-pass filter">LPF</abbr></th><th>Without audio LPF</th></tr></thead>
+        <tbody id="appTable"></tbody>
+      </table>
       <div class="note">
-        <strong>Mask D transition:</strong> 7.27·(f<sub>d</sub> − 2.88) dB for 5.625 kHz ≤ f<sub>d</sub> ≤ 12.5 kHz<br>
-        <strong>Mask D far-out:</strong> min(50 + 10·log<sub>10</sub> P, 70) dBc for |f<sub>d</sub>| &gt; 12.5 kHz<br>
-        <strong>Masks A/B/C far-out:</strong> min(43 + 10·log<sub>10</sub> P, 70) dBc beyond 250% BW<br>
-        Source: 47 CFR § 90.210 (eCFR, Title 47, Part 90, Subpart I)
+        Highlighted row = band of the center frequency entered above.<br>
+        150–174 and 421–512 MHz: 25 kHz channels use B or C, 12.5 kHz use D, 6.25 kHz use E.
+        809–824/854–869 MHz: see also § 90.691. 806–809/851–854 MHz: analog with audio LPF uses B;
+        digital, and analog without audio LPF, use H. Below 25 MHz: J3E uses A.
+        Bands not listed: B (§ 90.210(n)). Mask M is an option for low-power 4.9 GHz devices.
       </div>
     </div>
 
@@ -250,8 +275,9 @@
         <thead>
           <tr>
             <th rowspan="2"></th>
-            <th colspan="2">Frequency Range</th>
+            <th colspan="2">Frequency Range (offset)</th>
             <th colspan="2">Abs Limit</th>
+            <th rowspan="2">Rule (attenuation)</th>
           </tr>
           <tr>
             <th>Start</th>
@@ -264,6 +290,8 @@
       </table>
       <div class="note">
         Abs Limit = carrier power − mask attenuation (dBm). Symmetric mask; positive offsets shown.
+        Curved (logarithmic) zones are split into several straight segments so the
+        <abbr title="spectrum analyzer">SA</abbr> limit line follows the curve.
       </div>
     </div>
 
@@ -271,7 +299,7 @@
 
   <!-- SA Notes: full width below grid -->
   <div class="card">
-    <h2>Agilent / Keysight SA Setup Notes</h2>
+    <h2>Agilent / Keysight <abbr title="spectrum analyzer">SA</abbr> Setup Notes</h2>
     <pre id="saText">Press Calculate to generate setup notes.</pre>
   </div>
 
@@ -281,196 +309,211 @@
 // ---------------------------------------------------------------------------
 // Unit helpers
 // ---------------------------------------------------------------------------
-function dbmToW(dbm) {
-  return Math.pow(10, (dbm - 30) / 10);
-}
-
-function fmt(v, d = 2) {
-  return typeof v === 'number' ? v.toFixed(d) : v;
-}
+function dbmToW(dbm) { return Math.pow(10, (dbm - 30) / 10); }
+const log10 = Math.log10;
 
 // ---------------------------------------------------------------------------
-// Mask data — returns Chart.js {x, y} point arrays
+// Mask definitions — 47 CFR § 90.210 (eCFR, current as of 16 Dec 2026)
+//
+// Each mask is a list of zones over the displacement frequency fd (kHz from
+// the channel center). Each zone: { from, to, f(fd) -> attenuation dB, rule,
+// curve }. Zones are evaluated on their own function, so a step at a
+// boundary is drawn as a vertical line.
 // ---------------------------------------------------------------------------
-function maskDPoints(pW) {
-  const farOut     = Math.min(50 + 10 * Math.log10(pW), 70);
-  const innerAtten = 7.27 * (5.625 - 2.88);  // 19.957 dBc at 5.625 kHz boundary
+function zone(from, to, f, rule, curve = false) { return { from, to, f, rule, curve }; }
+const flat = (v) => () => v;
 
-  // Duplicate-X pairs create vertical steps matching the SA segment table:
-  //   Zone A  — flat at  0 dBc  from 0 to ±5.625 kHz
-  //   Zone B  — slope from −innerAtten to −70 dBc, ±5.625 to ±12.5 kHz
-  //   Zone C  — flat at −farOut dBc beyond ±12.5 kHz
-  return [
-    { x: -50,    y: -farOut    },
-    { x: -12.5,  y: -farOut    }, { x: -12.5,  y: -70           },
-    { x: -5.625, y: -innerAtten }, { x: -5.625, y:  0             },
-    { x:  0,     y:  0         },
-    { x:  5.625, y:  0         }, { x:  5.625, y: -innerAtten    },
-    { x:  12.5,  y: -70        }, { x:  12.5,  y: -farOut        },
-    { x:  50,    y: -farOut    }
-  ];
-}
+function maskDef(mask, bw, pW) {
+  const lp = 10 * log10(pW);          // 10 log P (P in watts)
+  const h  = bw / 2;
+  let z = [], span, note = '', fixed = false;
 
-function maskAPoints(bwKHz, pW) {
-  const farOut = Math.min(43 + 10 * Math.log10(pW), 70);
-  const b50  = bwKHz * 0.5;
-  const b150 = bwKHz * 1.5;
-  const b250 = bwKHz * 2.5;
-  const span = Math.max(50, b250 + 10);
-  return [
-    { x: -span, y: -farOut },
-    { x: -b250, y: -farOut }, { x: -b250, y: -35 },
-    { x: -b150, y: -35 },    { x: -b150, y: -25 },
-    { x: -b50,  y: -25 },    { x: -b50,  y: 0 },
-    { x: 0,     y: 0 },
-    { x:  b50,  y: 0 },      { x:  b50,  y: -25 },
-    { x:  b150, y: -25 },    { x:  b150, y: -35 },
-    { x:  b250, y: -35 },    { x:  b250, y: -farOut },
-    { x:  span, y: -farOut }
-  ];
-}
-
-function maskBPoints(bwKHz, pW) {
-  const farOut = Math.min(43 + 10 * Math.log10(pW), 70);
-  const b50  = bwKHz * 0.5;
-  const b100 = bwKHz;
-  const b250 = bwKHz * 2.5;
-  const span = Math.max(50, b250 + 10);
-  return [
-    { x: -span, y: -farOut },
-    { x: -b250, y: -farOut }, { x: -b250, y: -35 },
-    { x: -b100, y: -35 },    { x: -b100, y: -25 },
-    { x: -b50,  y: -25 },    { x: -b50,  y: 0 },
-    { x: 0,     y: 0 },
-    { x:  b50,  y: 0 },      { x:  b50,  y: -25 },
-    { x:  b100, y: -25 },    { x:  b100, y: -35 },
-    { x:  b250, y: -35 },    { x:  b250, y: -farOut },
-    { x:  span, y: -farOut }
-  ];
-}
-
-function maskCPoints(bwKHz, pW) {
-  // § 90.210 Mask C:
-  //   5–10 kHz:          83·log10(f_d/5) dB
-  //   10 kHz – 250% BW:  min(29·log10(f_d²/11), 50) dB
-  //   > 250% BW:         min(43 + 10·log10(P), 70) dBc
-  const farOut = Math.min(43 + 10 * Math.log10(pW), 70);
-  const b250   = bwKHz * 2.5;
-  const span   = Math.max(50, b250 + 10);
-  const pts    = [];
-
-  function attenC(fd) {
-    if (fd <= 5)    return 0;
-    if (fd <= 10)   return 83 * Math.log10(fd / 5);
-    if (fd <= b250) return Math.min(29 * Math.log10((fd * fd) / 11), 50);
-    return farOut;
-  }
-
-  pts.push({ x: -span, y: -farOut });
-  // Left side: b250 → 0, step size 0.5 kHz
-  for (let fd = b250; fd >= 0; fd -= 0.5) {
-    pts.push({ x: -fd, y: -attenC(fd) });
-  }
-  // Right side: 0 → b250
-  for (let fd = 0; fd <= b250; fd += 0.5) {
-    pts.push({ x: fd, y: -attenC(fd) });
-  }
-  pts.push({ x: span, y: -farOut });
-  return pts;
-}
-
-// Mask F — 220–222 MHz band
-// Zone A : 0 to 2 kHz (authorized BW edge) — 0 dBc
-// Zone B : 2–3.75 kHz — min(30 + 20·(f_d−2), 55+10·log P, 65) dBc
-// Zone C : > 3.75 kHz — 55 + 10·log P dBc  (no cap)
-function maskFPoints(pW) {
-  const farF  = 55 + 10 * Math.log10(pW);
-  const capF  = Math.min(farF, 65);
-  const pts   = [];
-
-  function attenF(fd) {
-    if (fd <= 2)    return 0;
-    if (fd <= 3.75) return Math.min(30 + 20 * (fd - 2), farF, 65);
-    return farF;
-  }
-
-  pts.push({ x: -50, y: -farF });
-  pts.push({ x: -3.75, y: -farF });
-  // Dense left transition 3.75 → 2 kHz
-  for (let fd = 3.75; fd >= 2; fd -= 0.05) {
-    pts.push({ x: -fd, y: -attenF(fd) });
-  }
-  pts.push({ x: -2, y: 0 });
-  pts.push({ x:  0, y:  0 });
-  pts.push({ x:  2, y:  0 });
-  // Dense right transition 2 → 3.75 kHz
-  for (let fd = 2; fd <= 3.75; fd += 0.05) {
-    pts.push({ x: fd, y: -attenF(fd) });
-  }
-  pts.push({ x:  3.75, y: -farF });
-  pts.push({ x:  50,   y: -farF });
-  return pts;
-}
-
-// Mask I — with audio low-pass filter, fixed offsets
-// Zone A : 0–6.8 kHz — 0 dBc
-// Zone B : 6.8–9.0 kHz — ≥25 dBc
-// Zone C : 9.0–15 kHz  — ≥35 dBc
-// Zone D : >15 kHz      — min(43+10·log P, 70) dBc
-function maskIPoints(pW) {
-  const farI = Math.min(43 + 10 * Math.log10(pW), 70);
-  return [
-    { x: -50,  y: -farI }, { x: -15,  y: -farI }, { x: -15,  y: -35 },
-    { x:  -9,  y: -35   }, { x:  -9,  y: -25   }, { x: -6.8, y: -25 },
-    { x: -6.8, y:   0   }, { x:   0,  y:   0   },
-    { x:  6.8, y:   0   }, { x:  6.8, y: -25   }, { x:   9,  y: -25 },
-    { x:    9, y: -35   }, { x:  15,  y: -35   }, { x:  15,  y: -farI },
-    { x:   50, y: -farI }
-  ];
-}
-
-// Mask J — without audio low-pass filter
-// Zone A : 0–2.5 kHz        — 0 dBc
-// Zone B : 2.5–6.25 kHz     — 53·log10(f_d/2.5) dBc
-// Zone C : 6.25–9.5 kHz     — 103·log10(f_d/3.9) dBc
-// Zone D : >9.5 kHz         — min(157·log10(f_d/5.3), 50+10·log P, 70) dBc
-function maskJPoints(pW) {
-  const farJ = Math.min(50 + 10 * Math.log10(pW), 70);
-  const pts  = [];
-
-  function attenJ(fd) {
-    if (fd <= 2.5)  return 0;
-    if (fd <= 6.25) return 53  * Math.log10(fd / 2.5);
-    if (fd <= 9.5)  return 103 * Math.log10(fd / 3.9);
-    return Math.min(157 * Math.log10(fd / 5.3), farJ);
-  }
-
-  pts.push({ x: -50, y: -farJ });
-  // Left: 50 → 2.5 kHz (dense in curved zones)
-  for (let fd = 50; fd >= 2.5; fd -= (fd > 9.5 ? 1 : 0.1)) {
-    pts.push({ x: -fd, y: -attenJ(fd) });
-  }
-  pts.push({ x: -2.5, y: 0 });
-  pts.push({ x:    0, y: 0 });
-  pts.push({ x:  2.5, y: 0 });
-  // Right: 2.5 → 50 kHz
-  for (let fd = 2.5; fd <= 50; fd += (fd < 9.5 ? 0.1 : 1)) {
-    pts.push({ x: fd, y: -attenJ(fd) });
-  }
-  pts.push({ x: 50, y: -farJ });
-  return pts;
-}
-
-function getPoints(mask, bwKHz, pW) {
   switch (mask) {
-    case 'A': return maskAPoints(bwKHz, pW);
-    case 'B': return maskBPoints(bwKHz, pW);
-    case 'C': return maskCPoints(bwKHz, pW);
-    case 'F': return maskFPoints(pW);
-    case 'I': return maskIPoints(pW);
-    case 'J': return maskJPoints(pW);
-    default:  return maskDPoints(pW);
+    case 'A': {  // (a) J3E
+      span = Math.max(50, bw * 5);
+      z = [
+        zone(0,      0.5*bw, flat(0),  '0 dB'),
+        zone(0.5*bw, 1.5*bw, flat(25), '≥ 25 dB (50–150 % of BW)'),
+        zone(1.5*bw, 2.5*bw, flat(35), '≥ 35 dB (150–250 % of BW)'),
+        zone(2.5*bw, span,   flat(43 + lp), '≥ 43 + 10 log P (> 250 % of BW)')
+      ];
+      note = 'Carrier must also be at least 40 dB below peak envelope power.';
+      break;
+    }
+    case 'B': {  // (b) with audio LPF
+      span = Math.max(50, bw * 5);
+      z = [
+        zone(0,      0.5*bw, flat(0),  '0 dB'),
+        zone(0.5*bw, bw,     flat(25), '≥ 25 dB (50–100 % of BW)'),
+        zone(bw,     2.5*bw, flat(35), '≥ 35 dB (100–250 % of BW)'),
+        zone(2.5*bw, span,   flat(43 + lp), '≥ 43 + 10 log P (> 250 % of BW)')
+      ];
+      break;
+    }
+    case 'C': {  // (c) without audio LPF
+      const b250 = 2.5 * bw;
+      span = Math.max(50, bw * 5);
+      z = [
+        zone(0,  5,  flat(0), '0 dB'),
+        zone(5,  10, (fd) => 83 * log10(fd / 5), '≥ 83 log(fd/5)', true),
+        zone(10, b250, (fd) => Math.min(29 * log10(fd * fd / 11), 50), '≥ min(29 log(fd²/11), 50)', true),
+        zone(b250, span, flat(43 + lp), '≥ 43 + 10 log P (> 250 % of BW)')
+      ];
+      break;
+    }
+    case 'D': {  // (d) 12.5 kHz
+      fixed = true; span = 50;
+      z = [
+        zone(0,     5.625, flat(0), '0 dB'),
+        zone(5.625, 12.5,  (fd) => 7.27 * (fd - 2.88), '≥ 7.27(fd − 2.88)'),
+        zone(12.5,  span,  flat(Math.min(50 + lp, 70)), '≥ min(50 + 10 log P, 70)')
+      ];
+      break;
+    }
+    case 'E': {  // (e) 6.25 kHz or less
+      fixed = true; span = 50;
+      const far = Math.min(55 + lp, 65);
+      z = [
+        zone(0,   3.0, flat(0), '0 dB'),
+        zone(3.0, 4.6, (fd) => Math.min(30 + 16.67 * (fd - 3), far), '≥ min(30 + 16.67(fd − 3), 55 + 10 log P, 65)'),
+        zone(4.6, span, flat(far), '≥ min(55 + 10 log P, 65)')
+      ];
+      break;
+    }
+    case 'F': {  // (f) 220–222 MHz
+      fixed = true; span = 50;
+      z = [
+        zone(0,    2,    flat(0), '0 dB (to band edge fe)'),
+        zone(2,    3.75, (fd) => Math.min(30 + 20 * (fd - 2), 55 + lp, 65), '≥ min(30 + 20(fd − 2), 55 + 10 log P, 65)'),
+        zone(3.75, span, flat(55 + lp), '≥ 55 + 10 log P (no cap)')
+      ];
+      break;
+    }
+    case 'G': {  // (g) without audio LPF
+      const b250 = 2.5 * bw;
+      span = Math.max(50, bw * 5);
+      z = [
+        zone(0,  10, flat(0), '0 dB (no limit stated ≤ 10 kHz)'),
+        zone(10, b250, (fd) => Math.min(116 * log10(fd / 6.1), 50 + lp, 70), '≥ min(116 log(fd/6.1), 50 + 10 log P, 70)', true),
+        zone(b250, span, flat(43 + lp), '≥ 43 + 10 log P (> 250 % of BW)')
+      ];
+      break;
+    }
+    case 'H': {  // (h)
+      fixed = true; span = 50;
+      z = [
+        zone(0,   4,   flat(0), '0 dB'),
+        zone(4,   8.5, (fd) => 107 * log10(fd / 4),     '≥ 107 log(fd/4)', true),
+        zone(8.5, 15,  (fd) => 40.5 * log10(fd / 1.16), '≥ 40.5 log(fd/1.16)', true),
+        zone(15,  25,  (fd) => 116 * log10(fd / 6.1),   '≥ 116 log(fd/6.1)', true),
+        zone(25,  span, flat(43 + lp), '≥ 43 + 10 log P')
+      ];
+      break;
+    }
+    case 'I': {  // (i) with audio LPF
+      fixed = true; span = 50;
+      z = [
+        zone(0,   6.8, flat(0),  '0 dB'),
+        zone(6.8, 9.0, flat(25), '≥ 25 dB'),
+        zone(9.0, 15,  flat(35), '≥ 35 dB'),
+        zone(15,  span, flat(Math.min(43 + lp, 70)), '≥ min(43 + 10 log P, 70)')
+      ];
+      break;
+    }
+    case 'J': {  // (j) without audio LPF
+      fixed = true; span = 50;
+      z = [
+        zone(0,    2.5,  flat(0), '0 dB'),
+        zone(2.5,  6.25, (fd) => 53 * log10(fd / 2.5),  '≥ 53 log(fd/2.5)', true),
+        zone(6.25, 9.5,  (fd) => 103 * log10(fd / 3.9), '≥ 103 log(fd/3.9)', true),
+        zone(9.5,  span, (fd) => Math.min(157 * log10(fd / 5.3), 50 + lp, 70), '≥ min(157 log(fd/5.3), 50 + 10 log P, 70)', true)
+      ];
+      break;
+    }
+    case 'K1': {  // (k)(1) wideband multilateration, A = 16 + 0.4(D−50) + 10 log B, 31 ≤ A ≤ 66
+      const Bmhz = bw / 1000;
+      const A = (D) => Math.min(Math.max(16 + 0.4 * (D - 50) + 10 * log10(Bmhz), 31), 66);
+      const dFloor = Math.max(50, 50 + (31 - 16 - 10 * log10(Bmhz)) / 0.4);   // % where A leaves 31 dB
+      const dCap   = Math.max(dFloor, 50 + (66 - 16 - 10 * log10(Bmhz)) / 0.4); // % where A reaches 66 dB
+      const fdOf = (D) => D / 100 * bw;
+      span = Math.max(fdOf(dCap) * 1.25, 1.5 * bw);
+      const toD = (fd) => fd / bw * 100;
+      z = [
+        zone(0, h, flat(0), '0 dB (inside authorized sub-band)'),
+        zone(h, fdOf(dFloor), flat(31), '≥ 31 dB (floor)'),
+        zone(fdOf(dFloor), fdOf(dCap), (fd) => A(toD(fd)), '16 + 0.4(D − 50) + 10 log B'),
+        zone(fdOf(dCap), span, flat(66), '66 dB (more not required)')
+      ];
+      note = 'D = offset of the 100 kHz measurement band from the sub-band center, in % of B; B = authorized bandwidth in MHz.';
+      break;
+    }
+    case 'K2': {  // (k)(2) narrowband forward link, fd measured from the sub-band edge
+      const far = Math.min(50 + lp, 70);
+      const xCap = Math.max(0, 6.1 * Math.pow(10, far / 116) - 10);   // edge offset where the curve meets the cap
+      span = h + Math.max(50, xCap * 2);
+      z = [
+        zone(0, h, flat(0), '0 dB (inside authorized sub-band)'),
+        zone(h, h + xCap, (fd) => Math.min(116 * log10(((fd - h) + 10) / 6.1), far), '≥ min(116 log((fd + 10)/6.1), 50 + 10 log P, 70), fd from sub-band edge', true),
+        zone(h + xCap, span, flat(far), '≥ min(50 + 10 log P, 70)')
+      ];
+      note = 'Here fd is measured from the EDGE of the authorized sub-band, not the center.';
+      break;
+    }
+    case 'K3': {  // (k)(3) other subpart M transmitters
+      span = Math.max(h + 100, 1.5 * bw);
+      z = [
+        zone(0, h, flat(0), '0 dB (inside authorized bandwidth)'),
+        zone(h, span, flat(55 + lp), '≥ 55 + 10 log P (outside sub-band edges)')
+      ];
+      note = 'Peak power. LMS sub-band edges: 902.00, 904.00, 909.5 and 921.75 MHz.';
+      break;
+    }
+    case 'L':
+    case 'M': {  // (l)/(m) 4940–4990 MHz, % of BW
+      const pc = (fd) => fd / bw * 100;
+      const at = (p) => bw * p / 100;
+      span = 2 * bw;
+      if (mask === 'L') {
+        z = [
+          zone(0,        at(45),  flat(0), '0 dB (0–45 %)'),
+          zone(at(45),   at(50),  (fd) => 219 * log10(pc(fd) / 45), '219 log(%BW/45)', true),
+          zone(at(50),   at(55),  (fd) => 10 + 242 * log10(pc(fd) / 50), '10 + 242 log(%BW/50)', true),
+          zone(at(55),   at(100), (fd) => 20 + 31 * log10(pc(fd) / 55), '20 + 31 log(%BW/55)', true),
+          zone(at(100),  at(150), (fd) => 28 + 68 * log10(pc(fd) / 100), '28 + 68 log(%BW/100)', true),
+          zone(at(150),  span,    flat(40), '40 dB (> 150 %)')
+        ];
+      } else {
+        z = [
+          zone(0,        at(45),  flat(0), '0 dB (0–45 %)'),
+          zone(at(45),   at(50),  (fd) => 568 * log10(pc(fd) / 45), '568 log(%BW/45)', true),
+          zone(at(50),   at(55),  (fd) => 26 + 145 * log10(pc(fd) / 50), '26 + 145 log(%BW/50)', true),
+          zone(at(55),   at(100), (fd) => 32 + 31 * log10(pc(fd) / 55), '32 + 31 log(%BW/55)', true),
+          zone(at(100),  at(150), (fd) => 40 + 57 * log10(pc(fd) / 100), '40 + 57 log(%BW/100)', true),
+          zone(at(150),  span,    flat(Math.min(50, 55 + lp)), '≥ min(50, 55 + 10 log P) (> 150 %)')
+        ];
+      }
+      note = 'Power spectral density limits; 0 dB reference = highest average power across the channel.';
+      break;
+    }
   }
+
+  // Drop empty zones (e.g. 250 % of a very narrow BW falls inside a fixed zone)
+  z = z.filter(q => q.to > q.from + 1e-9);
+  return { zones: z, span, fixed, note, far: z[z.length - 1].f(span) };
+}
+
+// Plot points (both sides), with vertical steps at zone boundaries
+function maskPoints(def) {
+  const right = [];
+  def.zones.forEach(q => {
+    const n = q.curve ? 60 : 1;
+    for (let i = 0; i <= n; i++) {
+      const fd = q.from + (q.to - q.from) * i / n;
+      right.push({ x: fd, y: -q.f(fd) });
+    }
+  });
+  const left = right.slice().reverse().map(p => ({ x: -p.x, y: p.y }));
+  return left.concat(right);
 }
 
 // ---------------------------------------------------------------------------
@@ -478,28 +521,27 @@ function getPoints(mask, bwKHz, pW) {
 // ---------------------------------------------------------------------------
 let chart = null;
 
-function renderChart(mask, bwKHz, pW) {
-  const points = getPoints(mask, bwKHz, pW);
+function renderChart(mask, def, centerMHz) {
+  const points = maskPoints(def);
   const ctx = document.getElementById('maskChart').getContext('2d');
   if (chart) chart.destroy();
 
-  const xMin = Math.min(...points.map(p => p.x));
-  const xMax = Math.max(...points.map(p => p.x));
+  const big = def.span >= 1000;   // show MHz on the axis for wideband masks
+  const sx  = big ? 1 / 1000 : 1;
+  const data = points.map(p => ({ x: p.x * sx, y: p.y }));
+  const yMin = Math.min(-80, Math.floor(Math.min(...data.map(p => p.y)) / 10) * 10 - 10);
 
   chart = new Chart(ctx, {
     type: 'line',
     data: {
       datasets: [{
         label: `Mask ${mask} limit line`,
-        data: points,
+        data,
         borderColor: '#3b82f6',
         backgroundColor: 'rgba(59,130,246,0.08)',
         fill: true,
         borderWidth: 2.5,
-        pointRadius: (ctx) => {
-          // Show dots only at the key breakpoints (non-dense Mask C)
-          return points.length < 20 ? 4 : 0;
-        },
+        pointRadius: 0,
         pointHoverRadius: 5,
         tension: 0,
         parsing: false
@@ -509,35 +551,34 @@ function renderChart(mask, bwKHz, pW) {
       responsive: true,
       maintainAspectRatio: false,
       animation: { duration: 200 },
+      interaction: { mode: 'nearest', intersect: false },
       plugins: {
         legend: { display: false },
         title: {
           display: true,
-          text: `FCC § 90.210 Mask ${mask} — Center: ${document.getElementById('center').value} MHz`,
+          text: `FCC § 90.210 Mask ${mask} — Center: ${centerMHz} MHz`,
           font: { size: 13 }
         },
         tooltip: {
           callbacks: {
-            label: (item) => `${item.parsed.x.toFixed(3)} kHz offset: ${item.parsed.y.toFixed(2)} dBc`
+            label: (item) => `${item.parsed.x.toFixed(3)} ${big ? 'MHz' : 'kHz'} offset: ${item.parsed.y.toFixed(2)} dBc`
           }
         }
       },
       scales: {
         x: {
           type: 'linear',
-          min: xMin,
-          max: xMax,
-          title: { display: true, text: 'Frequency offset from channel center (kHz)' },
+          min: -def.span * sx,
+          max:  def.span * sx,
+          title: { display: true, text: `Frequency offset from channel center (${big ? 'MHz' : 'kHz'})` },
           grid: { color: '#e5e7eb' }
         },
         y: {
-          min: -80,
+          min: yMin,
           max: 10,
           title: { display: true, text: 'Emission limit (dBc)' },
           grid: { color: '#e5e7eb' },
-          ticks: {
-            callback: (v) => `${v} dBc`
-          }
+          ticks: { callback: (v) => `${v} dBc` }
         }
       }
     }
@@ -545,110 +586,49 @@ function renderChart(mask, bwKHz, pW) {
 }
 
 // ---------------------------------------------------------------------------
-// SA-format table helpers
+// SA-format table
 // ---------------------------------------------------------------------------
 function fmtFreq(kHz) {
   if (kHz === 0) return '0.0000 Hz';
-  return kHz < 10
-    ? kHz.toFixed(4) + ' kHz'
-    : kHz.toFixed(3) + ' kHz';
+  if (kHz >= 1000) return (kHz / 1000).toFixed(4) + ' MHz';
+  return kHz < 10 ? kHz.toFixed(4) + ' kHz' : kHz.toFixed(3) + ' kHz';
+}
+function fmtDbm(v) { return (v >= 0 ? '+' : '') + v.toFixed(2) + ' dBm'; }
+
+// One row per zone; curved zones are split into straight pieces (max 1 dB error)
+function getSARows(def, pDbm) {
+  const rows = [];
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  def.zones.forEach((q, zi) => {
+    let cuts = [q.from, q.to];
+    if (q.curve) {
+      // refine until every piece is within 1 dB of the curve at its midpoint
+      for (let iter = 0; iter < 8; iter++) {
+        const next = [cuts[0]];
+        let split = false;
+        for (let i = 1; i < cuts.length; i++) {
+          const a = cuts[i - 1], b = cuts[i], m = (a + b) / 2;
+          if (Math.abs(q.f(m) - (q.f(a) + q.f(b)) / 2) > 1) { next.push(m); split = true; }
+          next.push(b);
+        }
+        cuts = next;
+        if (!split) break;
+      }
+    }
+    for (let i = 1; i < cuts.length; i++) {
+      rows.push({
+        lbl: letters[zi] + (cuts.length > 2 ? i : ''),
+        fStart: cuts[i - 1], fStop: cuts[i],
+        absStart: pDbm - q.f(cuts[i - 1]),
+        absStop:  pDbm - q.f(cuts[i]),
+        rule: q.rule
+      });
+    }
+  });
+  return rows;
 }
 
-function fmtDbm(v) {
-  return (v >= 0 ? '+' : '') + v.toFixed(2) + ' dBm';
-}
-
-// Per-mask far-out attenuation (positive dBc value)
-function farOutAtten(mask, pW) {
-  if (mask === 'D') return Math.min(50 + 10 * Math.log10(pW), 70);
-  if (mask === 'F') return 55 + 10 * Math.log10(pW);           // no cap per § 90.210 Mask F
-  if (mask === 'J') return Math.min(50 + 10 * Math.log10(pW), 70);
-  return Math.min(43 + 10 * Math.log10(pW), 70);               // A, B, C, I
-}
-
-// Build SA table rows: absLimStart/Stop = carrier_dBm − attenuation_dBc
-function getSARows(mask, bwKHz, pDbm, pW) {
-  const farOut = farOutAtten(mask, pW);
-
-  if (mask === 'D') {
-    const innerAtten = 7.27 * (5.625 - 2.88);   // 19.957 dBc at 5.625 kHz
-    return [
-      { lbl: 'A', fStart: 0,     fStop: 5.625,  absStart: pDbm,               absStop: pDbm },
-      { lbl: 'B', fStart: 5.625, fStop: 12.5,   absStart: pDbm - innerAtten,  absStop: pDbm - 70 },
-      { lbl: 'C', fStart: 12.5,  fStop: 50,     absStart: pDbm - farOut,      absStop: pDbm - farOut }
-    ];
-  }
-  if (mask === 'A') {
-    return [
-      { lbl: 'A', fStart: 0,           fStop: bwKHz*0.5,  absStart: pDbm,       absStop: pDbm },
-      { lbl: 'B', fStart: bwKHz*0.5,   fStop: bwKHz*1.5,  absStart: pDbm - 25,  absStop: pDbm - 25 },
-      { lbl: 'C', fStart: bwKHz*1.5,   fStop: bwKHz*2.5,  absStart: pDbm - 35,  absStop: pDbm - 35 },
-      { lbl: 'D', fStart: bwKHz*2.5,   fStop: bwKHz*5,    absStart: pDbm - farOut, absStop: pDbm - farOut }
-    ];
-  }
-  if (mask === 'B') {
-    return [
-      { lbl: 'A', fStart: 0,           fStop: bwKHz*0.5,  absStart: pDbm,       absStop: pDbm },
-      { lbl: 'B', fStart: bwKHz*0.5,   fStop: bwKHz,      absStart: pDbm - 25,  absStop: pDbm - 25 },
-      { lbl: 'C', fStart: bwKHz,       fStop: bwKHz*2.5,  absStart: pDbm - 35,  absStop: pDbm - 35 },
-      { lbl: 'D', fStart: bwKHz*2.5,   fStop: bwKHz*5,    absStart: pDbm - farOut, absStop: pDbm - farOut }
-    ];
-  }
-  // Mask C
-  if (mask === 'C') {
-    const at5  = 0;
-    const at10 = 83 * Math.log10(10 / 5);
-    const atBW = Math.min(29 * Math.log10((bwKHz * 2.5) ** 2 / 11), 50);
-    return [
-      { lbl: 'A', fStart: 0,           fStop: 5,          absStart: pDbm,          absStop: pDbm },
-      { lbl: 'B', fStart: 5,           fStop: 10,         absStart: pDbm - at5,    absStop: pDbm - at10 },
-      { lbl: 'C', fStart: 10,          fStop: bwKHz*2.5,  absStart: pDbm - at10,   absStop: pDbm - atBW },
-      { lbl: 'D', fStart: bwKHz*2.5,   fStop: bwKHz*5,    absStart: pDbm - farOut, absStop: pDbm - farOut }
-    ];
-  }
-
-  // Mask F — 220–222 MHz band
-  if (mask === 'F') {
-    const capF     = Math.min(farOut, 65);
-    const atZoneB0 = Math.min(30, farOut, 65);   // at fd = 2 kHz
-    return [
-      { lbl: 'A', fStart: 0,    fStop: 2,    absStart: pDbm,            absStop: pDbm },
-      { lbl: 'B', fStart: 2,    fStop: 3.75, absStart: pDbm - atZoneB0, absStop: pDbm - capF },
-      { lbl: 'C', fStart: 3.75, fStop: 50,   absStart: pDbm - farOut,   absStop: pDbm - farOut }
-    ];
-  }
-
-  // Mask I — fixed offsets with audio LPF
-  if (mask === 'I') {
-    return [
-      { lbl: 'A', fStart: 0,   fStop: 6.8,  absStart: pDbm,        absStop: pDbm },
-      { lbl: 'B', fStart: 6.8, fStop: 9.0,  absStart: pDbm - 25,   absStop: pDbm - 25 },
-      { lbl: 'C', fStart: 9.0, fStop: 15,   absStart: pDbm - 35,   absStop: pDbm - 35 },
-      { lbl: 'D', fStart: 15,  fStop: 50,   absStart: pDbm - farOut, absStop: pDbm - farOut }
-    ];
-  }
-
-  // Mask J — without audio LPF (logarithmic formulas)
-  if (mask === 'J') {
-    const atB_stop = 53  * Math.log10(6.25 / 2.5);     // at 6.25 kHz ≈ 21.09 dBc
-    const atC_stop = 103 * Math.log10(9.5  / 3.9);     // at 9.5  kHz ≈ 39.83 dBc
-    return [
-      { lbl: 'A', fStart: 0,    fStop: 2.5,  absStart: pDbm,            absStop: pDbm },
-      { lbl: 'B', fStart: 2.5,  fStop: 6.25, absStart: pDbm,            absStop: pDbm - atB_stop },
-      { lbl: 'C', fStart: 6.25, fStop: 9.5,  absStart: pDbm - atB_stop, absStop: pDbm - atC_stop },
-      { lbl: 'D', fStart: 9.5,  fStop: 50,   absStart: pDbm - atC_stop, absStop: pDbm - farOut }
-    ];
-  }
-
-  // Fallback (should not reach)
-  return [];
-}
-
-// ---------------------------------------------------------------------------
-// Table
-// ---------------------------------------------------------------------------
-function renderTable(mask, bwKHz, pDbm, pW) {
-  const rows  = getSARows(mask, bwKHz, pDbm, pW);
+function renderTable(rows) {
   const tbody = document.getElementById('limitTable');
   tbody.innerHTML = '';
   rows.forEach(r => {
@@ -658,91 +638,136 @@ function renderTable(mask, bwKHz, pDbm, pW) {
       `<td class="freq">${fmtFreq(r.fStart)}</td>` +
       `<td class="freq">${fmtFreq(r.fStop)}</td>` +
       `<td class="lim">${fmtDbm(r.absStart)}</td>` +
-      `<td class="lim">${fmtDbm(r.absStop)}</td>`;
+      `<td class="lim">${fmtDbm(r.absStop)}</td>` +
+      `<td class="rule">${r.rule}</td>`;
     tbody.appendChild(tr);
   });
-  return rows;
 }
 
 // ---------------------------------------------------------------------------
-// SA Notes
+// Measurement settings per § 90.210(d)(4), (e)(4), (k)(4)-(5), (l)(7)/(m)(7), (o)
 // ---------------------------------------------------------------------------
-function buildSAText(mask, dbm, pW, centerMHz, bwKHz, saRows) {
-  const farOut  = farOutAtten(mask, pW);
-  const spanKHz = ['F','I','J'].includes(mask) ? 120 : (bwKHz < 25 ? 200 : bwKHz * 8);
+function measurementNotes(mask, centerMHz, bw) {
+  const farRbw = centerMHz >= 1000 ? '1 MHz' : '100 kHz';
+  if (mask === 'D' || mask === 'E') return [
+    `  - Reference level: RBW (resolution bandwidth) wide enough for the true peak (≈ 2–3 × channel BW = ${(2 * bw).toFixed(2)}–${(3 * bw).toFixed(2)} kHz).`,
+    '  - Up to 50 kHz from the authorized-bandwidth edge: RBW = 100 Hz, peak hold, enough sweeps.',
+    '  - VBW (video bandwidth), if used, not less than RBW.',
+    `  - More than 50 kHz from the edge: RBW ≥ ${farRbw} (§ 90.210(o)).`
+  ];
+  if (mask.startsWith('K')) return [
+    '  - RBW = 100 kHz; VBW not less than RBW; peak detector (emission power in peak values).',
+    mask === 'K2' ? '  - K(2): minimum RBW 300 Hz for measurement centers within 1 MHz of the sub-band edge.' : null
+  ].filter(Boolean);
+  if (mask === 'L' || mask === 'M') return [
+    '  - 0 dB reference: highest average power across the channel, RBW ≥ 1 % of occupied bandwidth, VBW = 30 kHz.',
+    `  - RBW ≥ ${(bw * 0.01).toFixed(1)} kHz (1 % of ${bw} kHz) for all emission measurements; read as power spectral density.`
+  ];
+  return [
+    '  - Reference level by standard engineering practice for the modulation (§ 90.210(o)).',
+    '  - 150–174 / 421–512 MHz: enough sweeps; VBW not less than RBW.',
+    `  - More than 50 kHz from the authorized-bandwidth edge: RBW ≥ ${farRbw}.`
+  ];
+}
 
+function buildSAText(mask, dbm, pW, centerMHz, bw, def, rows) {
+  const spanKHz = 2 * def.span;
   const lines = [
-    `FCC § 90.210 Mask ${mask} — Agilent/Keysight SA Setup`,
+    `FCC § 90.210 Mask ${mask} — Agilent/Keysight SA (spectrum analyzer) Setup`,
     '─'.repeat(44),
     `Transmitter power : ${dbm.toFixed(2)} dBm  (${pW.toExponential(4)} W)`,
     `Center frequency  : ${centerMHz} MHz`,
-    `Channel bandwidth : ${bwKHz} kHz`,
-    `Far-out limit     : ${farOut.toFixed(3)} dBc`,
-    '',
-    'Limit segments (Abs Limit, upper, ± symmetric):',
+    `Bandwidth         : ${bw} kHz${def.fixed ? '  (not used: fixed breakpoints)' : ''}`,
+    `Far-out limit     : ${def.far.toFixed(3)} dBc  →  ${fmtDbm(dbm - def.far)}`,
   ];
-
-  saRows.forEach(r => {
-    const absFreqStart = (centerMHz * 1e6 + r.fStart * 1e3) / 1e6;  // MHz
-    const absFreqStop  = (centerMHz * 1e6 + r.fStop  * 1e3) / 1e6;
-    lines.push(
-      `  Seg ${r.lbl}: ${fmtFreq(r.fStart).padEnd(12)}→ ${fmtFreq(r.fStop).padEnd(12)}` +
-      `  ${fmtDbm(r.absStart)} → ${fmtDbm(r.absStop)}`
-    );
-  });
-
+  if (def.note) lines.push(`Note              : ${def.note}`);
+  lines.push('', 'Limit segments (Abs Limit, upper, ± symmetric):');
+  rows.forEach(r => lines.push(
+    `  Seg ${r.lbl.padEnd(3)}: ${fmtFreq(r.fStart).padEnd(13)}→ ${fmtFreq(r.fStop).padEnd(13)}` +
+    `  ${fmtDbm(r.absStart)} → ${fmtDbm(r.absStop)}`
+  ));
+  lines.push('', 'Measurement settings (§ 90.210):');
+  measurementNotes(mask, centerMHz, bw).forEach(l => lines.push(l));
   lines.push('');
   lines.push('Agilent MXA / EXA steps:');
   lines.push('  1) Mode > Spectrum Analyzer');
   lines.push(`  2) Frequency > Center Freq = ${centerMHz} MHz`);
-  lines.push(`  3) Frequency > Span = ${spanKHz.toFixed(0)} kHz`);
+  lines.push(`  3) Frequency > Span = ${spanKHz >= 1000 ? (spanKHz / 1000).toFixed(3) + ' MHz' : spanKHz.toFixed(0) + ' kHz'}`);
   lines.push('  4) Meas Setup > Limit Lines > Edit Limit Line');
   lines.push('  5) Type = Upper  |  Units = Absolute (dBm)');
-  lines.push('  6) Add segments from table — set Freq + Amplitude at Start & Stop');
+  lines.push('  6) Add segments from table — set Freq + Amplitude at Start & Stop (mirror for the lower side)');
   lines.push('  7) File > Save State for reuse');
-
   return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Table 1 to § 90.210 — applicability
+// ---------------------------------------------------------------------------
+const APP = [
+  { lo: 0,    hi: 25,   band: 'Below 25',            w: 'A or B',     wo: 'A or C' },
+  { lo: 25,   hi: 50,   band: '25–50',               w: 'B',          wo: 'C' },
+  { lo: 72,   hi: 76,   band: '72–76',               w: 'B',          wo: 'C' },
+  { lo: 150,  hi: 174,  band: '150–174',             w: 'B, D or E',  wo: 'C, D or E' },
+  { lo: -1,   hi: -1,   band: '150 paging only',     w: 'B',          wo: 'C' },
+  { lo: 220,  hi: 222,  band: '220–222',             w: 'F',          wo: 'F' },
+  { lo: 421,  hi: 512,  band: '421–512',             w: 'B, D or E',  wo: 'C, D or E' },
+  { lo: -1,   hi: -1,   band: '450 paging only',     w: 'B',          wo: 'G' },
+  { lo: 806,  hi: 809,  band: '806–809 / 851–854',   w: 'B',          wo: 'H', lo2: 851, hi2: 854 },
+  { lo: 809,  hi: 824,  band: '809–824 / 854–869',   w: 'B, D',       wo: 'D, G', lo2: 854, hi2: 869 },
+  { lo: 896,  hi: 901,  band: '896–901 / 935–940',   w: 'I',          wo: 'J', lo2: 935, hi2: 940 },
+  { lo: 902,  hi: 928,  band: '902–928',             w: 'K',          wo: 'K' },
+  { lo: 929,  hi: 930,  band: '929–930',             w: 'B',          wo: 'G' },
+  { lo: 4940, hi: 4990, band: '4940–4990',           w: 'L or M',     wo: 'L or M' },
+  { lo: -1,   hi: -1,   band: 'All other bands',     w: 'B',          wo: 'C' }
+];
+
+function renderApplicability(fMHz) {
+  const inBand = (r) => (fMHz >= r.lo && fMHz <= r.hi) || (r.lo2 && fMHz >= r.lo2 && fMHz <= r.hi2);
+  let hit = APP.findIndex(r => r.lo >= 0 && inBand(r));
+  if (hit < 0) hit = APP.length - 1;
+  document.getElementById('appTable').innerHTML = APP.map((r, i) =>
+    `<tr class="${i === hit ? 'hit' : ''}"><td>${r.band}</td><td>${r.w}</td><td>${r.wo}</td></tr>`).join('');
 }
 
 // ---------------------------------------------------------------------------
 // Main update
 // ---------------------------------------------------------------------------
+const TYPICAL_BW = { K1: 5750, K2: 750, K3: 2000, L: 5000, M: 5000 };  // kHz, used on mask change
+
 function updateAll() {
-  const dbm      = parseFloat(document.getElementById('pdbm').value);
-  const centerMHz= parseFloat(document.getElementById('center').value);
-  const bwKHz    = parseFloat(document.getElementById('bw').value);
-  const mask     = document.getElementById('mask').value;
+  const dbm       = parseFloat(document.getElementById('pdbm').value);
+  const centerMHz = parseFloat(document.getElementById('center').value);
+  const bw        = parseFloat(document.getElementById('bw').value);
+  const mask      = document.getElementById('mask').value;
+  if (isNaN(dbm) || isNaN(centerMHz) || isNaN(bw) || bw <= 0) return;
 
-  if (isNaN(dbm) || isNaN(centerMHz) || isNaN(bwKHz)) return;
+  const pW  = dbmToW(dbm);
+  const def = maskDef(mask, bw, pW);
 
-  const pW     = dbmToW(dbm);
-  const farOut = farOutAtten(mask, pW);
-
-  // Metrics
   document.getElementById('metPowerW').textContent   = pW.toExponential(4) + ' W';
-  document.getElementById('metFarLimit').textContent = farOut.toFixed(3) + ' dBc';
+  document.getElementById('metFarLimit').textContent = def.far.toFixed(3) + ' dBc';
   document.getElementById('metMask').textContent     = 'Mask ' + mask;
 
-  // BW warning — masks with fixed breakpoints ignore BW input
-  const fixedBWMasks = ['D', 'F', 'I', 'J'];
+  // Warnings
+  const msgs = [];
+  if (def.fixed) msgs.push(`Mask ${mask} has fixed breakpoints — the bandwidth input is not used.`);
+  if (mask === 'L' && dbm > 20) msgs.push('Mask L is for transmitters of 20 dBm or less; above 20 dBm use Mask M.');
+  if (mask === 'M' && dbm <= 20) msgs.push('Mask M is for transmitters above 20 dBm (low-power devices may use it as an option).');
+  if (mask === 'K1' && bw <= 50) msgs.push('Mask K(1) applies to emissions wider than 50 kHz.');
+  if ((mask === 'C' || mask === 'G') && 2.5 * bw <= 10) msgs.push('250 % of this bandwidth is below 10 kHz, so the 10 kHz–250 % zone is empty.');
   const warn = document.getElementById('bwWarn');
-  const warnMsgs = {
-    D: 'Mask D has fixed breakpoints (±5.625 kHz, ±12.5 kHz) for 12.5 kHz channels — BW input affects SA notes only.',
-    F: 'Mask F has fixed breakpoints (2 kHz, 3.75 kHz) for the 220–222 MHz band — BW input affects SA notes only.',
-    I: 'Mask I uses fixed offsets (6.8, 9, 15 kHz) — BW input affects SA notes only.',
-    J: 'Mask J uses fixed offsets (2.5, 6.25, 9.5 kHz) — BW input affects SA notes only.'
-  };
-  if (fixedBWMasks.includes(mask)) {
-    warn.textContent = warnMsgs[mask];
-    warn.classList.add('visible');
-  } else {
-    warn.classList.remove('visible');
-  }
+  warn.textContent = msgs.join(' ');
+  warn.classList.toggle('visible', msgs.length > 0);
 
-  const saRows = renderTable(mask, bwKHz, dbm, pW);
-  renderChart(mask, bwKHz, pW);
-  document.getElementById('saText').textContent =
-    buildSAText(mask, dbm, pW, centerMHz, bwKHz, saRows);
+  document.getElementById('ruleText').innerHTML =
+    def.zones.map(q => `${fmtFreq(q.from)} – ${q.to === def.span ? '…' : fmtFreq(q.to)}: ${q.rule}`).join('<br>') +
+    (def.note ? `<br><em>${def.note}</em>` : '');
+
+  const rows = getSARows(def, dbm);
+  renderTable(rows);
+  renderChart(mask, def, centerMHz);
+  renderApplicability(centerMHz);
+  document.getElementById('saText').textContent = buildSAText(mask, dbm, pW, centerMHz, bw, def, rows);
 }
 
 function loadExample() {
@@ -753,11 +778,15 @@ function loadExample() {
   updateAll();
 }
 
-// Auto-update on changes
 ['pdbm', 'center', 'bw'].forEach(id =>
   document.getElementById(id).addEventListener('input', updateAll)
 );
-document.getElementById('mask').addEventListener('change', updateAll);
+document.getElementById('mask').addEventListener('change', () => {
+  const m = document.getElementById('mask').value;
+  if (TYPICAL_BW[m]) document.getElementById('bw').value = TYPICAL_BW[m];
+  else if (parseFloat(document.getElementById('bw').value) > 500) document.getElementById('bw').value = '12.5';
+  updateAll();
+});
 
 loadExample();
 </script>
