@@ -198,8 +198,11 @@
       <label for="center">Center frequency (MHz)</label>
       <input id="center" type="number" value="450" step="0.1" min="1" max="6000" />
 
-      <label for="bw">Authorized / channel bandwidth (kHz)</label>
-      <input id="bw" type="number" value="12.5" step="0.1" min="1" max="50000" />
+      <div id="bwField">
+        <label for="bw" id="bwLabel">Authorized bandwidth (kHz)</label>
+        <input id="bw" type="number" value="12.5" step="0.1" min="1" max="50000" />
+        <div class="note" id="bwHelp"></div>
+      </div>
 
       <label for="mask">Mask type</label>
       <select id="mask">
@@ -677,7 +680,8 @@ function buildSAText(mask, dbm, pW, centerMHz, bw, def, rows) {
     '─'.repeat(44),
     `Transmitter power : ${dbm.toFixed(2)} dBm  (${pW.toExponential(4)} W)`,
     `Center frequency  : ${centerMHz} MHz`,
-    `Bandwidth         : ${bw} kHz${def.fixed ? '  (not used: fixed breakpoints)' : ''}`,
+    def.fixed ? `Breakpoints       : fixed (bandwidth not used)`
+              : `Bandwidth         : ${bw} kHz`,
     `Far-out limit     : ${def.far.toFixed(3)} dBc  →  ${fmtDbm(dbm - def.far)}`,
   ];
   if (def.note) lines.push(`Note              : ${def.note}`);
@@ -687,7 +691,7 @@ function buildSAText(mask, dbm, pW, centerMHz, bw, def, rows) {
     `  ${fmtDbm(r.absStart)} → ${fmtDbm(r.absStop)}`
   ));
   lines.push('', 'Measurement settings (§ 90.210):');
-  measurementNotes(mask, centerMHz, bw).forEach(l => lines.push(l));
+  measurementNotes(mask, centerMHz, NOMINAL_BW[mask] || bw).forEach(l => lines.push(l));
   lines.push('');
   lines.push('Agilent MXA / EXA steps:');
   lines.push('  1) Mode > Spectrum Analyzer');
@@ -732,6 +736,20 @@ function renderApplicability(fMHz) {
 // ---------------------------------------------------------------------------
 // Main update
 // ---------------------------------------------------------------------------
+// Bandwidth input: label + help per mask; masks not listed have fixed kHz breakpoints and hide it
+const BW_FIELD = {
+  A:  ['Authorized bandwidth (kHz)', 'Breakpoints at 50, 150 and 250 % of this bandwidth.'],
+  B:  ['Authorized bandwidth (kHz)', 'Breakpoints at 50, 100 and 250 % of this bandwidth.'],
+  C:  ['Authorized bandwidth (kHz)', 'Sets where the far-out zone starts (250 % of this bandwidth); 5 and 10 kHz are fixed.'],
+  G:  ['Authorized bandwidth (kHz)', 'Sets where the far-out zone starts (250 % of this bandwidth); 10 kHz is fixed.'],
+  K1: ['Authorized sub-band width B (kHz)', 'Limits start at ± B/2; D in the formula is the offset as % of B.'],
+  K2: ['Authorized sub-band width (kHz)', 'Limits start at the sub-band edges (± half this width).'],
+  K3: ['Licensee sub-band width (kHz)', 'Limits start at the sub-band edges (± half this width).'],
+  L:  ['Authorized bandwidth (kHz)', 'Breakpoints at 45, 50, 55, 100 and 150 % of this bandwidth.'],
+  M:  ['Authorized bandwidth (kHz)', 'Breakpoints at 45, 50, 55, 100 and 150 % of this bandwidth.']
+};
+const NOMINAL_BW = { D: 12.5, E: 6.25 };   // channel bandwidth the fixed mask is written for (kHz)
+
 const TYPICAL_BW = { K1: 5750, K2: 750, K3: 2000, L: 5000, M: 5000 };  // kHz, used on mask change
 
 function updateAll() {
@@ -749,8 +767,14 @@ function updateAll() {
   document.getElementById('metMask').textContent     = 'Mask ' + mask;
 
   // Warnings
+  const bwf = BW_FIELD[mask];
+  document.getElementById('bwField').style.display = bwf ? '' : 'none';
+  if (bwf) {
+    document.getElementById('bwLabel').textContent = bwf[0];
+    document.getElementById('bwHelp').textContent  = bwf[1];
+  }
+
   const msgs = [];
-  if (def.fixed) msgs.push(`Mask ${mask} has fixed breakpoints — the bandwidth input is not used.`);
   if (mask === 'L' && dbm > 20) msgs.push('Mask L is for transmitters of 20 dBm or less; above 20 dBm use Mask M.');
   if (mask === 'M' && dbm <= 20) msgs.push('Mask M is for transmitters above 20 dBm (low-power devices may use it as an option).');
   if (mask === 'K1' && bw <= 50) msgs.push('Mask K(1) applies to emissions wider than 50 kHz.');
